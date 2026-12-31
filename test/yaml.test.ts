@@ -64,6 +64,39 @@ test('quotes ambiguous strings', () => {
   expect(YAML.parse(yaml)).toEqual(value)
 })
 
+test('writes empty objects in arrays', () => {
+  const value = {items: [{}, {id: 1}, {}], nested: [[{}]]}
+
+  expect(toYaml([{}])).toBe('- {}')
+  expect(YAML.parse(toYaml(value))).toEqual(value)
+})
+
+test('quotes strings that would parse as sequences, document markers or yaml 1.2 numbers', () => {
+  const strings = ['-', '- a', '---', '--- a', '...', '0x1F', '0o17', '.inf', '-.INF', '.nan', '1.', '1.e5']
+
+  for (const string of strings) {
+    expect(toYaml(string)).toBe(JSON.stringify(string))
+    expect(YAML.parse(toYaml({[string]: [string]}))).toEqual({[string]: [string]})
+  }
+
+  expect(toYaml(['-a', '--flag', '0xyz', 'v1.'])).toBe('- -a\n- --flag\n- 0xyz\n- v1.')
+})
+
+test('keeps leading spaces in multiline values', () => {
+  const value = {
+    text: '  indented\nnext',
+    blankFirst: '\n  indented\nnext\n',
+    list: ['  indented\nnext', {text: ' \nnext'}],
+  }
+
+  const yaml = toYaml(value)
+
+  expect(yaml).toContain('text: |2-\n    indented\n  next')
+  expect(YAML.parse(yaml)).toEqual(value)
+  // parsers disagree on what an indentation indicator means at the document root
+  expect(toYaml('  indented\nnext')).toBe(String.raw`"  indented\nnext"`)
+})
+
 test('yaml logger emits parseable yaml', () => {
   const info = vi.fn()
   const logger = yamlLogger({info})
