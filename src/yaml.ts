@@ -7,7 +7,9 @@ export const toYaml = (value: unknown, {maxLines}: {maxLines?: number} = {}) => 
 }
 
 function renderNode(value: YamlValue, indent: number): string {
-  if (isBlockString(value)) return `${getBlockHeader(value)}\n${indentBlock(value, indent + 2)}`
+  if (isBlockString(value) && !needsIndentIndicator(value)) {
+    return `${getBlockHeader(value)}\n${indentBlock(value, indent + 2)}`
+  }
   if (Array.isArray(value)) return renderArray(value, indent)
   if (isRecord(value)) return renderObject(value, indent)
   return renderScalar(value)
@@ -19,7 +21,7 @@ function renderArray(value: YamlValue[], indent: number): string {
   return value
     .map(item => {
       const prefix = `${' '.repeat(indent)}-`
-      if (isRecord(item)) return renderObjectEntries(Object.entries(item), indent + 2, `${prefix} `, '{}')
+      if (isRecord(item)) return renderObjectEntries(Object.entries(item), indent + 2, `${prefix} `, `${prefix} {}`)
       if (isBlockString(item)) return `${prefix} ${getBlockHeader(item)}\n${indentBlock(item, indent + 2)}`
       if (isInlineValue(item)) return `${prefix} ${renderNode(item, indent + 2)}`
       return `${prefix}\n${renderNode(item, indent + 2)}`
@@ -52,10 +54,15 @@ function indentBlock(value: string, indent: number): string {
 }
 
 function getBlockHeader(value: string): string {
+  const style = needsIndentIndicator(value) ? '|2' : '|'
   const trailingNewlines = value.match(/\n+$/)?.[0].length ?? 0
-  if (trailingNewlines === 0) return '|-'
-  if (trailingNewlines === 1) return '|'
-  return '|+'
+  if (trailingNewlines === 0) return `${style}-`
+  if (trailingNewlines === 1) return style
+  return `${style}+`
+}
+
+function needsIndentIndicator(value: string): boolean {
+  return /^\n* /.test(value)
 }
 
 function isInlineValue(value: YamlValue): boolean {
@@ -82,7 +89,9 @@ function isPlainString(value: string): boolean {
   if (value.length === 0) return false
   if (value.trim() !== value) return false
   if (/^(?:null|true|false|~)$/i.test(value)) return false
-  if (/^[+-]?(?:\d+|\d*\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) return false
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) return false
+  if (/^(?:0x[\da-f]+|0o[0-7]+|[+-]?\.inf|\.nan)$/i.test(value)) return false
+  if (/^(?:-|---|\.\.\.)(?: |$)/.test(value)) return false
   if (value.startsWith('[') || value.startsWith('{') || value.endsWith(']') || value.endsWith('}')) return false
   if (/[:#,!&*?|>@'"%`]/.test(value)) return false
   return !/[\r\n\t]/.test(value)
